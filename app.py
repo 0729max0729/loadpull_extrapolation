@@ -534,7 +534,7 @@ async def interactive_lpwave(
                     Image.open(ref_png).convert("RGB"),
                     model_type=model_type,
                     mask_size=mask_size,
-                    mc_samples=mc_samples,
+                    mc_samples=min(mc_samples,10),
                     save_dir=OUTPUT_DIR
                 )
                 src_png = result["mean"]

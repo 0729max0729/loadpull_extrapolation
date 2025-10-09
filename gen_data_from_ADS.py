@@ -1,5 +1,7 @@
 # plot_from_file.py
 import os
+from pathlib import Path
+
 import numpy as np
 import matplotlib.pyplot as plt
 from scipy.interpolate import griddata
@@ -37,13 +39,15 @@ def parse_lpwave_file(file_path: str):
         raise RuntimeError("檔案中沒有找到任何 5 欄逗號分隔的數據列。")
 
     arr = np.asarray(rows, dtype=np.float64)
+    arr[arr<-100]=np.nan
     # arr 欄序: [Vlow, RFfreq, imag, real, PAE]
     return arr
 
 def polar_contour_from_rows(rows,
                             grid_mag=100, grid_ang=200,
                             levels=50, cmap='jet',
-                            outdir='out_lpwave'):
+                            outdir='out_lpwave',
+                            chip_number=''):
     """
     rows: ndarray (N,5) with columns [Vlow, RFfreq, imag, real, PAE]
     以 (Vlow, RFfreq) 分組，畫 polar 等高線（角度, 幅值）。
@@ -102,7 +106,7 @@ def polar_contour_from_rows(rows,
             ax.set_yticks([])
             ax.set_ylim(0, 1)
 
-            fn = f"contour_v{v}_f{f}.png".replace(".", "p")
+            fn = f"{chip_number}_contour_v{v}_f{f}.png".replace(".", "p")
             out_png = os.path.join(outdir, fn)
             plt.savefig(out_png, bbox_inches="tight", pad_inches=0.1, dpi=180)
             plt.close(fig)
@@ -112,17 +116,62 @@ def polar_contour_from_rows(rows,
     if count == 0:
         print("沒有任何分組成功繪圖（可能有效點數不足？）")
 
-if __name__ == "__main__":
-    # 把這裡換成你的 .lpwave 檔案路徑
-    FILE_PATH = r"ADS_loadpull_data/load_pull_PAE_sim_data_90nm_sweep_Vlow_freq.csv"
 
-    rows = parse_lpwave_file(FILE_PATH)
-    # rows 欄序 = [Vlow, RFfreq, imag_indexs11, real_indexs11, PAE]
-    polar_contour_from_rows(
-        rows,
-        grid_mag=100,      # 想更細可以調到 250/500
-        grid_ang=200,
-        levels=15,
-        cmap='jet',
-        outdir='ADS_smith_chart_plots'
-    )
+import os
+from pathlib import Path
+
+# from tools.invert_contour import parse_lpwave_file
+# from tools.plot_tools import polar_contour_from_rows
+
+# ====== 設定資料夾 ======
+FOLDER_PATH = r"ADS_loadpull_data_BFP"
+OUTDIR = "ADS_smith_chart_plots"
+
+GRID_MAG = 100
+GRID_ANG = 200
+LEVELS   = 15
+CMAP     = "jet"
+
+def batch_process(folder: str):
+    folder = Path(folder)
+    outdir = Path(OUTDIR)
+    outdir.mkdir(parents=True, exist_ok=True)
+
+
+    files = sorted(folder.glob("*.csv"))
+
+    if not files:
+        print(f"[WARN] 找不到 .lpwave 或 .csv 檔案於 {folder}")
+        return
+
+    print(f"[INFO] 共 {len(files)} 個檔案")
+
+    for f in files:
+        try:
+            print(f"[RUN] {f.name}")
+            rows = parse_lpwave_file(str(f))
+            base = f.stem  # 不含副檔名
+            out_png_prefix = outdir / f"{base}"
+
+            polar_contour_from_rows(
+                rows,
+                grid_mag=GRID_MAG,
+                grid_ang=GRID_ANG,
+                levels=LEVELS,
+                cmap=CMAP,
+                outdir=str(outdir),
+                chip_number=str(Path(f).stem)
+            )
+
+            # 若 polar_contour_from_rows 內部固定檔名，可在這裡重新命名
+            # 例如假設它輸出 "smith_contour.png"
+            default_png = outdir / "smith_contour.png"
+            if default_png.exists():
+                default_png.rename(out_png_prefix.with_suffix(".png"))
+
+            print(f"[OK ] {base}.png 已輸出")
+        except Exception as e:
+            print(f"[FAIL] {f.name}: {e}")
+
+if __name__ == "__main__":
+    batch_process(FOLDER_PATH)
