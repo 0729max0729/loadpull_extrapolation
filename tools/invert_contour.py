@@ -349,7 +349,7 @@ def reconstruct_value_field_from_image(
     image_path: str,
     res_fit: dict,                 # {'a','b','lut'}
     downsample: int = 2,
-    bg_white_thresh: float = 0.8
+    bg_white_thresh: float = 0.75
 ):
     """
     將整張 heatmap 反推成 value 場（背景為 NaN）。

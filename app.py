@@ -33,7 +33,7 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 # 權重路徑（可用環境變數覆蓋）
 GAN_WEIGHTS = os.environ.get("GAN_WEIGHTS", "model/generator_UNET256.pth")
-TRF_WEIGHTS = os.environ.get("TRF_WEIGHTS", os.environ.get("GEN_WEIGHTS", "runs/pqdiff_trf_patch/ckpt_230000.pt"))
+TRF_WEIGHTS = os.environ.get("TRF_WEIGHTS", os.environ.get("GEN_WEIGHTS", "runs/pqdiff_trf_patch/ckpt_255000.pt"))
 
 app = FastAPI(title=APP_TITLE)
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -393,21 +393,36 @@ const N = Math.min(H, W);
 const cx = Math.floor(W/2), cy = Math.floor(H/2);
 
 function estimateRadiusPx(vals) {{
-  const maxR = Math.floor(N/2);
-  let rEst = maxR;
+  const maxR = Math.floor(N / 2);
+  let rMax = 0;
   const steps = 360;
+
   for (let a = 0; a < steps; a++) {{
     const rad = (a * Math.PI) / 180;
+    let lastValid = 0;
+
     for (let r = 0; r < maxR; r++) {{
       const x = Math.round(cx + r * Math.cos(rad));
       const y = Math.round(cy - r * Math.sin(rad));
-      if (x < 0 || y < 0 || x >= W || y >= H) {{ rEst = Math.min(rEst, r-1); break; }}
+
+      // 超出邊界則結束
+      if (x < 0 || y < 0 || x >= W || y >= H) break;
+
       const v = vals[y][x];
-      if (v === null || Number.isNaN(v)) {{ rEst = Math.min(rEst, r-1); break; }}
+
+      // 若該點是有效值（非 null / 非 NaN）
+      if (v !== null && !Number.isNaN(v)) {{
+        lastValid = r; // 更新此角度最後的有效半徑
+      }}
     }}
+
+    // 更新所有角度中最大的半徑
+    rMax = Math.max(rMax, lastValid);
   }}
-  return Math.max(rEst, 0);
+
+  return Math.max(rMax, 0);
 }}
+
 
 const paddingPx = PADDING_INCH * DPI;
 const radiusAuto = estimateRadiusPx(VALUES);
@@ -518,7 +533,7 @@ async def interactive_lpwave(
     try:
         # 1) LPwave → 參考圖 + known
         lpwave = build_known_from_lpwave(
-            lp_path, metric=metric, k_samples=32, mag_n=100, ang_n=200, levels=50,
+            lp_path, metric=metric, k_samples=32, mag_n=100, ang_n=200, levels=15,
             dpi=256, figsize_inch=2.56, out_dir=OUTPUT_DIR
         )
         ref_png = lpwave["ref_png"]

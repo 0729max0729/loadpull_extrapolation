@@ -6,7 +6,7 @@ import os
 from infer_transformer import load_diff_transformer, mc_dropout_inpaint_trf, mask_image_center, UViTDiffusion
 from transformer_denoiser import DiffTransformerConfig
 
-MODEL_WEIGHTS = os.environ.get("GEN_WEIGHTS", "runs/pqdiff_trf_patch/ckpt_230000.pt")
+MODEL_WEIGHTS = os.environ.get("GEN_WEIGHTS", "runs/pqdiff_trf_patch/ckpt_245000.pt")
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 def to_tensor(img_pil, size=256):
     tfm = transforms.Compose([
@@ -56,5 +56,5 @@ def test_diffusion(model_path, img_path, save_dir="test_out"):
 if __name__ == "__main__":
     test_diffusion(
         model_path="runs/pqdiff_trf_patch/ckpt_035000.pt",
-        img_path="test_data/contour_v0p7_f750000000p0ppng.png"
+        img_path="test_data/smith_chart.png"
     )

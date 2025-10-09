@@ -4,7 +4,13 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="6eae769a-dfbc-40df-a696-156c20312d2e" name="Changes" comment="" />
+    <list default="true" id="6eae769a-dfbc-40df-a696-156c20312d2e" name="Changes" comment="">
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/app.py" beforeDir="false" afterPath="$PROJECT_DIR$/app.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/infer_transformer.py" beforeDir="false" afterPath="$PROJECT_DIR$/infer_transformer.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/test_diffusion_inpaint.py" beforeDir="false" afterPath="$PROJECT_DIR$/test_diffusion_inpaint.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/tools/invert_contour.py" beforeDir="false" afterPath="$PROJECT_DIR$/tools/invert_contour.py" afterDir="false" />
+    </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
@@ -26,7 +32,9 @@
   "keyToString": {
     "Python.app.executor": "Run",
     "Python.gen_data_from_ADS.executor": "Run",
+    "Python.invert_contour.executor": "Run",
     "Python.test.executor": "Run",
+    "Python.test_diffusion_inpaint.executor": "Run",
     "Python.train.executor": "Run",
     "Python.train_patch_outpaint.executor": "Run",
     "RunOnceActivity.ShowReadmeOnStart": "true",
@@ -59,16 +67,5 @@
       <updated>1759398448502</updated>
     </task>
     <servers />
-  </component>
-  <component name="XDebuggerManager">
-    <breakpoint-manager>
-      <breakpoints>
-        <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
-          <url>file://$PROJECT_DIR$/gen_data_from_ADS.py</url>
-          <line>108</line>
-          <option name="timeStamp" value="20" />
-        </line-breakpoint>
-      </breakpoints>
-    </breakpoint-manager>
   </component>
 </project>
