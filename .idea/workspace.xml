@@ -5,16 +5,25 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="6eae769a-dfbc-40df-a696-156c20312d2e" name="Changes" comment="">
+      <change afterPath="$PROJECT_DIR$/gen_data_90nm.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/app.py" beforeDir="false" afterPath="$PROJECT_DIR$/app.py" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/infer_transformer.py" beforeDir="false" afterPath="$PROJECT_DIR$/infer_transformer.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/infer_transformer.py" beforeDir="false" afterPath="$PROJECT_DIR$/tools/infer_transformer.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/test_diffusion_inpaint.py" beforeDir="false" afterPath="$PROJECT_DIR$/test_diffusion_inpaint.py" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/tools/invert_contour.py" beforeDir="false" afterPath="$PROJECT_DIR$/tools/invert_contour.py" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/transformer_denoiser.py" beforeDir="false" afterPath="$PROJECT_DIR$/transformer_denoiser.py" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
     <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="FileTemplateManagerImpl">
+    <option name="RECENT_TEMPLATES">
+      <list>
+        <option value="Python Script" />
+      </list>
+    </option>
   </component>
   <component name="Git.Settings">
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
@@ -30,24 +39,33 @@
   </component>
   <component name="PropertiesComponent"><![CDATA[{
   "keyToString": {
+    "Python tests.Doctests in linear.executor": "Debug",
     "Python.app.executor": "Run",
+    "Python.gen_data_90nm.executor": "Run",
     "Python.gen_data_from_ADS.executor": "Run",
+    "Python.infer_transformer.executor": "Debug",
     "Python.invert_contour.executor": "Run",
     "Python.test.executor": "Run",
     "Python.test_diffusion_inpaint.executor": "Run",
     "Python.train.executor": "Run",
     "Python.train_patch_outpaint.executor": "Run",
+    "Python.transformer_denoiser.executor": "Debug",
     "RunOnceActivity.ShowReadmeOnStart": "true",
     "git-widget-placeholder": "master",
-    "last_opened_file_path": "E:/pythonProject/loadpull_extrprolation/ADS_smith_chart_plots",
+    "last_opened_file_path": "E:/pythonProject/loadpull_extrprolation/outputs",
     "settings.editor.selected.configurable": "com.jetbrains.python.configuration.PyActiveSdkModuleConfigurable"
   }
 }]]></component>
   <component name="RecentsManager">
     <key name="CopyFile.RECENT_KEYS">
+      <recent name="E:\pythonProject\loadpull_extrprolation\outputs" />
+      <recent name="E:\pythonProject\loadpull_extrprolation\ADS_loadpull_data_90nm" />
       <recent name="E:\pythonProject\loadpull_extrprolation\ADS_smith_chart_plots" />
       <recent name="E:\pythonProject\loadpull_extrprolation\ADS_loadpull_data_BFP" />
       <recent name="E:\pythonProject\loadpull_extrprolation\model" />
+    </key>
+    <key name="MoveFile.RECENT_KEYS">
+      <recent name="E:\pythonProject\loadpull_extrprolation\tools" />
     </key>
   </component>
   <component name="SharedIndexes">
@@ -67,5 +85,26 @@
       <updated>1759398448502</updated>
     </task>
     <servers />
+  </component>
+  <component name="XDebuggerManager">
+    <breakpoint-manager>
+      <breakpoints>
+        <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
+          <url>file://$PROJECT_DIR$/transformer_denoiser.py</url>
+          <line>227</line>
+          <option name="timeStamp" value="23" />
+        </line-breakpoint>
+        <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
+          <url>file://$PROJECT_DIR$/transformer_denoiser.py</url>
+          <line>231</line>
+          <option name="timeStamp" value="24" />
+        </line-breakpoint>
+        <line-breakpoint enabled="true" suspend="THREAD" type="python-line">
+          <url>file://$PROJECT_DIR$/transformer_denoiser.py</url>
+          <line>228</line>
+          <option name="timeStamp" value="25" />
+        </line-breakpoint>
+      </breakpoints>
+    </breakpoint-manager>
   </component>
 </project>

@@ -20,6 +20,7 @@ def timestep_embedding(t, dim: int):
         torch.arange(half, device=t.device, dtype=t.dtype) * (-math.log(10000.0) / (half - 1))
     )
     args = t[:, None] * freqs[None, :]
+    args = args.squeeze(1)
     emb = torch.cat([torch.cos(args), torch.sin(args)], dim=1)
     if dim % 2 == 1:
         emb = F.pad(emb, (0,1))

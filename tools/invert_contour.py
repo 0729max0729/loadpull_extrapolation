@@ -147,7 +147,7 @@ def fit_color_value_mapping_jet_from_lpwave(
     image_path: str,
     known_points_or_lpwave: Union[List[Tuple[int,int,float]], Dict, np.ndarray],
     sample_radius: int = 2,
-    bg_white_thresh: float = 0.98,
+    bg_white_thresh: float = 0.85,
     tol: float = 1e-9,
     outlier_reject: bool = True
 ) -> Dict:

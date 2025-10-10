@@ -18,7 +18,7 @@ from tools.plot_tools import lpwave_to_cropped_contour
 # GAN 流派
 from tools.completion_tools import load_generator, mc_dropout_inpaint
 # Transformer 流派
-from infer_transformer import mc_dropout_inpaint_trf, load_diff_transformer
+from tools.infer_transformer import mc_dropout_inpaint_trf, load_diff_transformer
 # 反推工具（含自動從 LPwave 取 known）
 from tools.invert_contour import (
     build_known_from_lpwave,
@@ -33,7 +33,7 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 # 權重路徑（可用環境變數覆蓋）
 GAN_WEIGHTS = os.environ.get("GAN_WEIGHTS", "model/generator_UNET256.pth")
-TRF_WEIGHTS = os.environ.get("TRF_WEIGHTS", os.environ.get("GEN_WEIGHTS", "runs/pqdiff_trf_patch/ckpt_255000.pt"))
+TRF_WEIGHTS = os.environ.get("TRF_WEIGHTS", os.environ.get("GEN_WEIGHTS", "runs/pqdiff_trf_patch/ckpt_495000.pt"))
 
 app = FastAPI(title=APP_TITLE)
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -549,7 +549,7 @@ async def interactive_lpwave(
                     Image.open(ref_png).convert("RGB"),
                     model_type=model_type,
                     mask_size=mask_size,
-                    mc_samples=min(mc_samples,10),
+                    mc_samples=min(mc_samples,15),
                     save_dir=OUTPUT_DIR
                 )
                 src_png = result["mean"]

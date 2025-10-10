@@ -1,9 +1,8 @@
 import torch
 from torchvision import transforms
-from torchvision.utils import save_image
 from PIL import Image
 import os
-from infer_transformer import load_diff_transformer, mc_dropout_inpaint_trf, mask_image_center, UViTDiffusion
+from tools.infer_transformer import load_diff_transformer, mc_dropout_inpaint_trf, mask_image_center
 from transformer_denoiser import DiffTransformerConfig
 
 MODEL_WEIGHTS = os.environ.get("GEN_WEIGHTS", "runs/pqdiff_trf_patch/ckpt_245000.pt")

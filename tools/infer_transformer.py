@@ -109,78 +109,90 @@ def _make_alpha_bar_schedule(steps: int, device: torch.device) -> torch.Tensor:
     ab = (ab / ab.max()).clamp(1e-6, 1.0)  # normalize, avoid 0/1 extremes
     return ab
 
+import torch, os, uuid
+from torchvision.utils import save_image
+
 @torch.no_grad()
 def mc_dropout_inpaint_trf(
-    net: nn.Module,
-    img_pil: Image.Image,
+    net: torch.nn.Module,
+    img_pil,
     mask_size: int = 100,
-    n_samples: int = 30,             # 保留接口，不使用
+    n_samples: int = 30,
     save_dir: str = "outputs2",
-    steps: int = 25                  # diffusion 步數，可調
+    steps: int = 25
 ):
     """
-    單次 DDIM(η=0) 逐步還原的 inpainting。
-    - 不再做 MC Dropout：忽略 n_samples。
-    - 回傳結構相容：'uncertainty' 回傳 None，前端不需修改。
+    DDIM(η=0) inpainting，可支援 n_samples 並行推論。
+    - n_samples=1 時與原版完全一致。
+    - n_samples>1 時會輸出 mean / std / residual。
     """
     os.makedirs(save_dir, exist_ok=True)
     device = next(net.parameters()).device
 
+
     # ---- 前處理與條件 ----
-    img_t = to_tensor(img_pil).to(device)       # (3,H,W) [-1,1]
+    img_t = to_tensor(img_pil).to(device)  # (3,H,W)
     context, mask_unknown = mask_image_center(img_t, mask_size=mask_size)
-    qmap = make_qmap(mask_unknown)              # (6,H,W)
-    known = (1.0 - mask_unknown)                # 1=已知, 0=未知
+    qmap = make_qmap(mask_unknown)
+    known = 1.0 - mask_unknown
 
     # ---- 建立 Cosine 累乘 ᾱ ----
     alpha_bar = _make_alpha_bar_schedule(steps, device)
     sqrt_ab   = torch.sqrt(alpha_bar)
     sqrt_omab = torch.sqrt(1.0 - alpha_bar)
 
-    # ---- 初始雜訊影像：未知區 ~ N(0,1)，已知區放 context ----
-    x = torch.randn_like(img_t) * mask_unknown + context * known
+    # ---- 多樣本初始化 (B,n_samples,3,H,W)
+    B = n_samples
+    img_t_b = img_t.unsqueeze(0).expand(B, -1, -1, -1)
+    context_b = context.unsqueeze(0).expand(B, -1, -1, -1)
+    known_b = known.unsqueeze(0).expand(B, -1, -1, -1)
+    mask_unknown_b = mask_unknown.unsqueeze(0).expand(B, -1, -1, -1)
+    qmap_b = qmap.unsqueeze(0).expand(B, -1, -1, -1)
 
-    ctx_b  = context.unsqueeze(0)
-    qmap_b = qmap.unsqueeze(0)
+    # 初始化雜訊
+    x = torch.randn_like(img_t_b) * mask_unknown_b + context_b * known_b
 
-    # ---- 逐步反推 (DDIM η=0) ----
+    # ---- DDIM 逐步反推 ----
     for si in range(steps, 0, -1):
-        t_norm = torch.full((1,), float(si)/float(steps), device=device)
-        eps = net(x.unsqueeze(0), t_norm, ctx_b, qmap_b).squeeze(0)  # εθ(x_t, t, cond)
-
+        t_norm = torch.full((B, 1), float(si)/float(steps), device=device)
+        eps = net(x, t_norm, context_b, qmap_b)  # (B,3,H,W)
         sab_t, somab_t = sqrt_ab[si], sqrt_omab[si]
         x0_pred = (x - somab_t * eps) / (sab_t + 1e-8)
-
         sab_prev, somab_prev = sqrt_ab[si-1], sqrt_omab[si-1]
         x_prev = sab_prev * x0_pred + somab_prev * eps
+        x = (x_prev * mask_unknown_b + context_b * known_b).clamp(-1, 1)
 
-        # 每步把已知區貼回條件
-        x = (x_prev * mask_unknown + context * known).clamp(-1, 1)
+    # ---- 統計 mean/std ----
+    inpaint_mean = x.mean(dim=0)        # (3,H,W)
+    inpaint_std  = x.std(dim=0)         # (3,H,W)
 
-    inpaint = x
-
-    # ---- 視覺化輸出 ----
+    # ---- 視覺化 ----
     orig_vis   = denorm(img_t.cpu())
     masked_vis = denorm(context.cpu())
-    mean_vis   = denorm(inpaint.cpu())
+    mean_vis   = denorm(inpaint_mean.cpu())
     residual   = torch.abs(orig_vis - mean_vis)
+    std_vis    = (inpaint_std / (inpaint_std.max() + 1e-8)).cpu()
 
     uid = uuid.uuid4().hex[:8]
     p_masked   = os.path.join(save_dir, f"masked_{uid}.png")
     p_mean     = os.path.join(save_dir, f"inpaint_{uid}.png")
+    p_std      = os.path.join(save_dir, f"uncert_{uid}.png")
     p_residual = os.path.join(save_dir, f"residual_{uid}.png")
 
     save_image(masked_vis, p_masked)
     save_image(mean_vis,   p_mean)
+    save_image(std_vis,    p_std)
     save_image(residual,   p_residual)
 
     return {
         "masked": p_masked,
         "mean": p_mean,
-        "uncertainty": None,  # 兼容前端結構
+        "uncertainty": p_std,
         "residual": p_residual,
         "metrics": {
             "residual_mean": float(residual.mean().item()),
+            "uncertainty_mean": float(inpaint_std.mean().item()),
         }
     }
+
 
