@@ -99,10 +99,11 @@ def index():
       </form>
 
       <hr/>
-      <h2>LPwave → 互動式 Smith 圖（滑鼠顯示 Γ、Z、Value）</h2>
+      <h2>LPwave → 互動式 Smith 圖（多 Metric 疊圖 + 透明度）</h2>
       <form id="form2" action="/interactive-lpwave" method="post" enctype="multipart/form-data" onsubmit="return handleSubmit('form2','btn2', validateLP2);">
         <p>LPwave 檔案: <input type="file" name="file" id="lpfile2" accept=".lpwave" required></p>
-        <p>Metric 欄位 (預設 PAEffWaves[%]): <input type="text" name="metric" value="PAEffWaves[%]"></p>
+        <p>Metrics（逗號分隔）</p>
+        <textarea name="metrics" rows="3" style="width:380px;">PAEffWaves[%],PoutWaves[dBm]</textarea>
         <p>是否先做神經網路補全：
            <select name="use_inpaint">
              <option value="yes">yes（建議）</option>
@@ -118,6 +119,7 @@ def index():
           </select>
         </p>
         <p>Z0 (Ω): <input type="number" name="z0" value="50" step="0.1"></p>
+        <p>預設透明度（0~1，個別可在互動頁再調）：<input type="number" name="alpha" value="0.4" step="0.05" min="0" max="1"></p>
         <button type="submit" id="btn2">開啟互動頁</button>
       </form>
 
@@ -127,7 +129,6 @@ def index():
           if (!el.files || !el.files.length) return false;
           return [...el.files].every(f => f.name.toLowerCase().endsWith('.lpwave'));
         }}
-
         function validateLP() {{
           if (!_checkLp('lpfile')) {{
             alert('只接受 .lpwave 檔案');
@@ -136,7 +137,6 @@ def index():
           }}
           return true;
         }}
-
         function validateLP2() {{
           if (!_checkLp('lpfile2')) {{
             alert('只接受 .lpwave 檔案');
@@ -145,8 +145,6 @@ def index():
           }}
           return true;
         }}
-
-        // 🌟 防止連點通用函式
         function handleSubmit(formId, btnId, validateFunc) {{
           if (!validateFunc()) return false;
           const btn = document.getElementById(btnId);
@@ -160,6 +158,7 @@ def index():
     </body>
     </html>
     """
+
 
 
 
@@ -524,16 +523,256 @@ canvas.addEventListener('mousemove', (ev) => {{
 """
     return HTMLResponse(content=html)
 
+
+def _render_interactive_html_multi(
+    title: str,
+    layers: list,         # [{name, values(np2D), cmap(str), alpha(float), vmin, vmax}, ...]
+    z0: float = 50.0,
+    dpi_used: int = 256,
+    padding_inch: float = 0,
+) -> HTMLResponse:
+    # 先把資料整理成 JSON-friendly
+    serial_layers = []
+    for L in layers:
+        V = _downsample_values(L["values"])
+        finite = np.isfinite(V)
+        vmin = float(np.nanmin(V)) if finite.any() else (L.get("vmin", 0.0))
+        vmax = float(np.nanmax(V)) if finite.any() else (L.get("vmax", 1.0))
+        serial_layers.append({
+            "name": L["name"],
+            "values": _values_to_json_friendly(V),            # list[list[float|None]]
+            "lut": _build_cmap_lut_256(L.get("cmap", "jet")), # [[r,g,b],...]
+            "vmin": vmin,
+            "vmax": vmax,
+            "alpha": float(L.get("alpha", 0.6)),
+        })
+
+    LAYERS_JSON = json.dumps(serial_layers)
+
+    html = f"""
+    <!doctype html>
+    <html>
+    <head>
+      <meta charset="utf-8" />
+      <title>{title}</title>
+      <style>
+        body {{ font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial; margin: 20px; }}
+        #wrap {{ display:flex; gap:20px; align-items:flex-start; }}
+        #canvas {{ border:1px solid #ccc; image-rendering: pixelated; }}
+        #panel {{ min-width: 340px; }}
+        .row {{ margin: 6px 0; }}
+        .layer-item {{ margin: 6px 0; padding:6px; border:1px solid #eee; border-radius:6px; }}
+        .vrow {{ display:flex; justify-content:space-between; padding:2px 0; }}
+        .dim  {{ opacity: .5; }}
+        code {{ background:#f6f8fa; padding:0px 2px; border-radius:4px; }}
+        input[type=range] {{ width: 160px; }}
+        .muted {{ color:#888; }}
+      </style>
+    </head>
+    <body>
+      <h2>{title}</h2>
+      <div id="wrap">
+        <canvas id="canvas"></canvas>
+        <div id="panel">
+          <div class="row"><b>Active layer</b>（游標讀值來源）：<span id="active-name">—</span></div>
+          <div class="row">Γ = <code id="gamma">(0.000, 0.000)</code></div>
+          <div class="row">|Γ| = <code id="rho">0.000</code>, ∠Γ = <code id="ang">0.0°</code></div>
+          <div class="row">Z (Ω) = <code id="z">—</code> (Z₀ = {z0:g} Ω)</div>
+          <div class="row"><b>Values at cursor</b>（所有圖層）</div>
+          <div id="vals-list" class="row"></div>
+          <hr/>
+          <div class="row"><b>Layers</b></div>
+          <div id="layers"></div>
+        </div>
+      </div>
+
+    <script>
+    const Z0 = {z0};
+    const DPI = {dpi_used};
+    const PADDING_INCH = {padding_inch};
+    const LAYERS = {LAYERS_JSON};  // [{{name, values, lut, vmin, vmax, alpha}},...]
+
+    const H = LAYERS[0].values.length;
+    const W = LAYERS[0].values[0].length;
+    const N = Math.min(H, W);
+    const cx = Math.floor(W/2), cy = Math.floor(H/2);
+
+    // 主畫布
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d', {{ willReadFrequently: true }});
+    canvas.width = W; canvas.height = H;
+
+    // 預渲染每層
+    for (const L of LAYERS) {{
+      const cvs = document.createElement('canvas');
+      cvs.width = W; cvs.height = H;
+      const c2d = cvs.getContext('2d', {{ willReadFrequently: true }});
+      const imgData = c2d.createImageData(W, H);
+      const data = imgData.data;
+      const vals = L.values, lut = L.lut, vmin=L.vmin, vmax=L.vmax;
+      for (let y=0; y<H; y++) {{
+        for (let x=0; x<W; x++) {{
+          const idx = (y*W + x)*4;
+          const v = vals[y][x];
+          if (v === null || Number.isNaN(v)) {{ data[idx+3]=0; continue; }}
+          let t = (v - vmin) / (vmax - vmin);
+          if (!Number.isFinite(t)) t = 0; t = Math.max(0, Math.min(1, t));
+          const c = lut[Math.floor(t*255)];
+          data[idx+0]=c[0]; data[idx+1]=c[1]; data[idx+2]=c[2]; data[idx+3]=255;
+        }}
+      }}
+      c2d.putImageData(imgData, 0, 0);
+      L.canvas = cvs;
+      L.visible = true;
+    }}
+
+    // 半徑：任一層有值即有效
+    function estimateRadiusPxByAnyLayer() {{
+      const maxR = Math.floor(N/2); let rMax = 0; const steps = 360;
+      function validAt(x,y) {{
+        if (x<0||y<0||x>=W||y>=H) return false;
+        for (const L of LAYERS) {{ const v = L.values[y][x]; if (v!==null && !Number.isNaN(v)) return true; }}
+        return false;
+      }}
+      for (let a=0; a<steps; a++) {{
+        const rad = (a*Math.PI)/180; let lastValid = 0;
+        for (let r=0; r<maxR; r++) {{
+          const x = Math.round(cx + r*Math.cos(rad));
+          const y = Math.round(cy - r*Math.sin(rad));
+          if (!validAt(x,y)) continue;
+          lastValid = r;
+        }}
+        rMax = Math.max(rMax, lastValid);
+      }}
+      return Math.max(rMax, 0);
+    }}
+    const paddingPx = PADDING_INCH * DPI;
+    const radiusPx = Math.max(estimateRadiusPxByAnyLayer() - paddingPx, 0);
+
+    // 圖層控制
+    const layersDiv = document.getElementById('layers');
+    let activeIdx = 0;
+    document.getElementById('active-name').innerText = LAYERS[activeIdx].name;
+
+    LAYERS.forEach((L, idx) => {{
+      const box = document.createElement('div');
+      box.className = 'layer-item';
+      box.innerHTML = `
+        <div>
+          <label><input type="checkbox" data-idx="${{idx}}" class="vis" checked> 顯示</label>
+          &nbsp;<label><input type="radio" name="active" data-idx="${{idx}}" ${{idx===0?'checked':''}}> 讀數來源</label>
+        </div>
+        <div><b>${{L.name}}</b></div>
+        <div>透明度：<input type="range" min="0" max="1" step="0.05" value="${{L.alpha}}" data-idx="${{idx}}" class="alpha"> 
+             <span id="alpha-${{idx}}">${{L.alpha.toFixed(2)}}</span></div>
+      `;
+      layersDiv.appendChild(box);
+    }});
+
+    layersDiv.addEventListener('change', (ev) => {{
+      const el = ev.target;
+      if (el.classList.contains('vis')) {{
+        const i = parseInt(el.getAttribute('data-idx')); LAYERS[i].visible = el.checked; renderAll(); refreshValuesAtLast();
+      }} else if (el.classList.contains('alpha')) {{
+        const i = parseInt(el.getAttribute('data-idx')); const v = parseFloat(el.value);
+        LAYERS[i].alpha = v;
+        document.getElementById('alpha-'+i).innerText = v.toFixed(2);
+        renderAll();
+      }} else if (el.getAttribute('name') === 'active') {{
+        activeIdx = parseInt(el.getAttribute('data-idx'));
+        document.getElementById('active-name').innerText = LAYERS[activeIdx].name;
+        refreshValuesAtLast();
+      }}
+    }});
+
+    // 合成
+    function renderAll() {{
+      ctx.clearRect(0,0,W,H);
+      for (const L of LAYERS) {{
+        if (!L.visible) continue;
+        ctx.globalAlpha = Math.max(0, Math.min(1, L.alpha || 1));
+        ctx.drawImage(L.canvas, 0, 0);
+      }}
+      ctx.globalAlpha = 1;
+    }}
+    renderAll();
+
+    // 讀值顯示（所有層）
+    const valsDiv = document.getElementById('vals-list');
+    const elGamma = document.getElementById('gamma');
+    const elRho   = document.getElementById('rho');
+    const elAng   = document.getElementById('ang');
+    const elZ     = document.getElementById('z');
+    function toFixed(n,k) {{ return Number.isFinite(n) ? n.toFixed(k) : "—"; }}
+    function fmt(v) {{ return (v==null||Number.isNaN(v)) ? "—" : toFixed(v,3); }}
+
+    let lastXY = null;
+    function refreshValuesAt(x,y, inside) {{
+      // 右側多層值列表
+      const rows = LAYERS.map((L,i) => {{
+        const v = (inside ? (L.values[y] ? L.values[y][x] : null) : null);
+        const cls = (L.visible ? "" : "dim");
+        return `<div class="vrow ${{cls}}"><span>${{L.name}}</span><code>${{fmt(v)}}</code></div>`;
+      }}).join("");
+      valsDiv.innerHTML = rows;
+    }}
+    function refreshValuesAtLast() {{
+      if (!lastXY) return; const [x,y,inside]=lastXY; refreshValuesAt(x,y,inside);
+    }}
+
+    canvas.addEventListener('mousemove', (ev) => {{
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.floor((ev.clientX - rect.left) * (canvas.width/rect.width));
+      const y = Math.floor((ev.clientY - rect.top)  * (canvas.height/rect.height));
+      if (x<0||x>=W||y<0||y>=H) return;
+
+      const dx = x - cx, dy = y - cy;
+      const r = Math.sqrt(dx*dx + dy*dy);
+      const inside = (r <= radiusPx);
+      lastXY = [x,y,inside];
+
+      if (!inside) {{
+        elGamma.textContent="(—, —)"; elRho.textContent="—"; elAng.textContent="—"; elZ.textContent="—";
+        refreshValuesAt(x,y,false);
+        return;
+      }}
+
+      const Re = dx / radiusPx;
+      const Im = -(dy / radiusPx);
+      const rho = Math.sqrt(Re*Re + Im*Im);
+      const ang = Math.atan2(Im, Re) * 180/Math.PI;
+
+      const denom = (1 - Re)*(1 - Re) + (Im*Im);
+      let Zr=NaN, Zi=NaN;
+      if (denom > 1e-12) {{
+        Zr = Z0 * ( (1+Re)*(1-Re) + (Im*Im) ) / denom;
+        Zi = Z0 * ( 2*Im ) / denom;
+      }}
+
+      elGamma.textContent = "(" + toFixed(Re,3) + ", " + toFixed(Im,3) + ")";
+      elRho.textContent   = toFixed(rho,3);
+      elAng.textContent   = toFixed(ang,1) + "°";
+      elZ.textContent     = (Number.isFinite(Zr)&&Number.isFinite(Zi)) ? (toFixed(Zr,2)+" + j"+toFixed(Zi,2)) : "—";
+
+      refreshValuesAt(x,y,true);
+    }});
+    </script>
+    </body>
+    </html>
+    """
+    return HTMLResponse(content=html)
+
 # ----------------- API: LPwave → 互動頁（滑鼠顯示 Γ、Z、Value） -----------------
 @app.post("/interactive-lpwave")
 async def interactive_lpwave(
     file: UploadFile = File(...),
-    metric: str = Form("PAEffWaves[%]"),
+    metrics: str = Form("PAEffWaves[%]"),
     mask_size: int = Form(100),
     mc_samples: int = Form(30),
-    use_inpaint: str = Form("yes"),         # "yes" 用補全後的 mean 來反推；"no" 用原 ref_png
-    z0: float = Form(50.0),                  # 基準阻抗
-    model_type: str = Form("transformer")    # 選用的模型
+    use_inpaint: str = Form("yes"),
+    z0: float = Form(50.0),
+    model_type: str = Form("transformer"),
+    alpha: float = Form(0.6),   # 預設透明度
 ):
     # 檔名檢查
     if not file.filename or not file.filename.lower().endswith(".lpwave"):
@@ -544,36 +783,50 @@ async def interactive_lpwave(
         f.write(await file.read())
 
     try:
-        # 1) LPwave → 參考圖 + known
-        lpwave = build_known_from_lpwave(
-            lp_path, metric=metric, k_samples=32, mag_n=100, ang_n=200, levels=15,
-            dpi=256, figsize_inch=2.56, out_dir=OUTPUT_DIR
-        )
-        ref_png = lpwave["ref_png"]
-        known   = lpwave["known"]
+        # 1) 解析 metrics 清單
+        metric_list = [m.strip() for m in (metrics or "").split(",") if m.strip()]
+        if not metric_list:
+            return JSONResponse({"ok": False, "error": "No metrics provided."}, status_code=400)
 
-        # 2) 可選：先做 inpaint
-        src_png = ref_png
-        if use_inpaint.lower() == "yes":
-            if (GEN_TRF is None) and (GEN_GAN is None):
-                pass  # 兩個都沒載 → 直接用原圖
-            else:
+        # 2) 逐一處理每個 metric：建參考、（可選）補全、擬合 colormap、反推 values
+        layers = []
+        for metric in metric_list:
+            print(metric)
+            lpwave = build_known_from_lpwave(
+                lp_path, metric=metric, k_samples=32, mag_n=100, ang_n=200, levels=15,
+                dpi=256, figsize_inch=2.56, out_dir=OUTPUT_DIR
+            )
+            ref_png = lpwave["ref_png"]
+            known   = lpwave["known"]
+
+            src_png = ref_png
+            if use_inpaint.lower() == "yes" and (GEN_TRF is not None or GEN_GAN is not None):
                 result = run_inpaint(
                     Image.open(ref_png).convert("RGB"),
                     model_type=model_type,
                     mask_size=mask_size,
-                    mc_samples=min(mc_samples,15),
+                    mc_samples=min(mc_samples, 15),
                     save_dir=OUTPUT_DIR
                 )
                 src_png = result["mean"]
 
-        # 3) 擬合 colormap 並反推 value field（Smith 圓外 NaN）
-        res = fit_color_value_mapping_jet_from_lpwave(ref_png, known)
-        _, _, grid_v, _ = reconstruct_value_field_from_image(src_png, res)
+            mapping = fit_color_value_mapping_jet_from_lpwave(ref_png, known)
+            _, _, grid_v, _ = reconstruct_value_field_from_image(src_png, mapping)
 
-        # 4) 回傳互動頁
-        title = f"Interactive Smith Contour — {os.path.basename(lp_path)} — {metric}"
-        return _render_interactive_html(title, grid_v, cmap_name=res["cmap"], z0=z0)
+            # 準備進 HTML 的層資料
+            layers.append({
+                "name": metric,
+                "values": grid_v,          # numpy 2D
+                "cmap": mapping["cmap"],   # e.g. 'jet'
+                "alpha": float(alpha),     # 預設透明度（前端可調）
+                # 可選：你也可以把 vmin/vmax 固定 0~100 或計算後帶到前端
+                "vmin": float(np.nanmin(grid_v)) if np.isfinite(grid_v).any() else 0.0,
+                "vmax": float(np.nanmax(grid_v)) if np.isfinite(grid_v).any() else 1.0,
+            })
+
+        # 3) 多層互動頁
+        title = f"Interactive Smith Contour — {os.path.basename(lp_path)}"
+        return _render_interactive_html_multi(title, layers, z0=z0)
 
     except Exception as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
