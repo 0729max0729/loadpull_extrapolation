@@ -17,7 +17,7 @@ from transformerG import TransformerGen
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 batch_size = 32
 lr = 2e-4
-epochs = 50
+epochs = 500
 image_size = 256
 save_every = 2                  # 每幾個 epoch 存一次 model
 lambda_l1 = 50                  # 重建 L1 loss 權重

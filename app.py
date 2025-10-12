@@ -68,7 +68,6 @@ def _load_model():
     else:
         print(f"[WARN] GAN weights not found at {GAN_WEIGHTS}")
 
-# ----------------- 首頁 -----------------
 @app.get("/", response_class=HTMLResponse)
 def index():
     return f"""
@@ -76,7 +75,7 @@ def index():
     <head><title>{APP_TITLE}</title></head>
     <body>
       <h2>LPwave → Contour（直接回傳圖片或 ZIP）</h2>
-      <form action="/make-contour" method="post" enctype="multipart/form-data" onsubmit="return validateLP();">
+      <form id="form1" action="/make-contour" method="post" enctype="multipart/form-data" onsubmit="return handleSubmit('form1','btn1', validateLP);">
         <p>LPwave 檔案: <input type="file" name="file" id="lpfile" accept=".lpwave" required></p>
         <p>Metric 欄位 (預設 PAEffWaves[%]): <input type="text" name="metric" value="PAEffWaves[%]"></p>
         <p>mag_n: <input type="number" name="mag_n" value="100"></p>
@@ -96,12 +95,12 @@ def index():
              <option value="both">both (zip)</option>
            </select>
         </p>
-        <button type="submit">產生</button>
+        <button type="submit" id="btn1">產生</button>
       </form>
 
       <hr/>
       <h2>LPwave → 互動式 Smith 圖（滑鼠顯示 Γ、Z、Value）</h2>
-      <form action="/interactive-lpwave" method="post" enctype="multipart/form-data" onsubmit="return validateLP2();">
+      <form id="form2" action="/interactive-lpwave" method="post" enctype="multipart/form-data" onsubmit="return handleSubmit('form2','btn2', validateLP2);">
         <p>LPwave 檔案: <input type="file" name="file" id="lpfile2" accept=".lpwave" required></p>
         <p>Metric 欄位 (預設 PAEffWaves[%]): <input type="text" name="metric" value="PAEffWaves[%]"></p>
         <p>是否先做神經網路補全：
@@ -119,7 +118,7 @@ def index():
           </select>
         </p>
         <p>Z0 (Ω): <input type="number" name="z0" value="50" step="0.1"></p>
-        <button type="submit">開啟互動頁</button>
+        <button type="submit" id="btn2">開啟互動頁</button>
       </form>
 
       <script>
@@ -128,6 +127,7 @@ def index():
           if (!el.files || !el.files.length) return false;
           return [...el.files].every(f => f.name.toLowerCase().endsWith('.lpwave'));
         }}
+
         function validateLP() {{
           if (!_checkLp('lpfile')) {{
             alert('只接受 .lpwave 檔案');
@@ -136,6 +136,7 @@ def index():
           }}
           return true;
         }}
+
         function validateLP2() {{
           if (!_checkLp('lpfile2')) {{
             alert('只接受 .lpwave 檔案');
@@ -144,10 +145,22 @@ def index():
           }}
           return true;
         }}
+
+        // 🌟 防止連點通用函式
+        function handleSubmit(formId, btnId, validateFunc) {{
+          if (!validateFunc()) return false;
+          const btn = document.getElementById(btnId);
+          btn.disabled = true;
+          btn.innerText = "處理中...";
+          btn.style.opacity = "0.6";
+          btn.style.cursor = "not-allowed";
+          return true;
+        }}
       </script>
     </body>
     </html>
     """
+
 
 
 # ----------------- 共用輔助 -----------------
